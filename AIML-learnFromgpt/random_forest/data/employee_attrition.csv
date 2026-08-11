@@ -1,0 +1,13 @@
+age,salary,years_at_company,satisfaction,overtime,left_company
+25,5,2,3,Yes,0
+28,6,3,2,Yes,1
+30,8,5,4,No,0
+32,10,6,3,Yes,1
+35,12,8,5,No,0
+38,15,10,4,No,0
+40,18,12,2,Yes,1
+42,20,15,5,No,0
+45,22,18,4,No,0
+48,25,20,1,Yes,1
+50,28,22,5,No,0
+52,30,25,4,No,0

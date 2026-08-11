@@ -1,0 +1,318 @@
+https://github.com/kodekloudhub/certified-kubernetes-administrator-course
+
+https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/install-kubeadm/
+
+Symmetric encryption:
+    in symmetric encryption each communication decryption key will be passed, browser will send encrypted message with decryption key to server.
+Asymmetric encryption:
+    Client will have private/public key and server will have public/private key
+
+Private certificate file usually has work "key" in file name or extension.
+
+HTTPS:
+    Server will have public and private key, when browser hits a server, server will send its public key to browser. Browser will encrypt its symmetric key using server's public key and send it to server. Server will decrypt the encrypted symmetric key using its private key. Now all communication will be encrypted using the symmetric key. Even if the attacker gets access of servers public key and browsers symmetric key, he can not decrypt it because servers private key is not shared. 
+
+    If encryption is done using private key then it can not be decrypt using private key, only public key can decrypt it, also if public key is used for encryption then private key only can decrypt it.
+
+Browsers will verify whether the certificate is issued by valid CA or not. Usually CA will have its own private and public key, certificate signing request will be signed by using its private key only. All valid CA's public key will be installed in all browser by default.
+
+
+HA aspect (what number of master and worker node)
+    Deploying multiple master nodes with embedded etcd instances is a best practice for production Kubernetes clusters, as it provides resilience against node failures and enhances the overall availability of the system.
+    Quorum is formed in etcd cluster - Raft algorithm - leader election - The leader is responsible for coordinating updates to the etcd cluster and ensuring that changes are replicated to all nodes.
+    In an etcd cluster, the data is distributed and replicated across all the nodes in the cluster. Each etcd node in the cluster stores a complete copy of the data, and the data is synchronized among all nodes through the consensus algorithm employed by etcd (commonly based on the Raft consensus algorithm).
+    
+In etcd, replication is a fundamental mechanism to ensure data consistency and fault tolerance across the nodes in the cluster. The process of replication in etcd is achieved through the use of a consensus algorithm, and etcd commonly uses the Raft consensus algorithm for this purpose. Here's an overview of how replication works in an etcd cluster:
+
+    Consensus Algorithm (Raft):
+        Etcd uses the Raft consensus algorithm to achieve distributed consensus among nodes in the cluster.
+        Raft is designed to provide fault tolerance and ensure that a majority of nodes agree on the state of the cluster.
+
+    Role of Nodes:
+        Each etcd node in the cluster can have one of three roles: Leader, Follower, or Candidate.
+        In normal operation, one node is elected as the Leader, and the others become Followers.
+
+    Leader Election:
+        Raft includes a leader election mechanism. When a node becomes a Candidate, it requests votes from other nodes. If it receives votes from a majority, it becomes the Leader.
+        The Leader is responsible for managing the replication of data to other nodes in the cluster.
+
+    Log Replication:
+        The Leader maintains a log of changes to the key-value store. When a client makes a write request (e.g., adds or updates a key), the Leader appends the change to its log.
+        The Leader replicates these log entries to the Followers.
+
+    Quorum and Commitment:
+        A change is considered committed when it has been replicated to a majority of nodes in the cluster. This ensures that a quorum of nodes has agreed on the change.
+        Once a change is committed, it is applied to the key-value store.
+
+    Follower Acknowledgment:
+        Followers acknowledge the receipt of log entries from the Leader. The Leader waits for acknowledgments from a quorum of nodes before considering an entry committed.
+
+    Fault Tolerance:
+        If a Leader fails, a new Leader is elected from the remaining nodes. Raft ensures that there is always a Leader and that committed changes are not lost.
+        Nodes can catch up on missed log entries by syncing with the Leader or other nodes.
+
+    Reads and Consistency:
+        Reads can be performed on any node in the etcd cluster, but writes must go through the Leader to maintain consistency.
+        Raft ensures that all nodes eventually reach the same consistent state.
+
+
+kubeadm token create --print-join-command
+    to get join command 
+
+
+just me and opensource:
+https://www.youtube.com/playlist?list=PL34sAs7_26wNBRWM6BDhnonoA5FMERax0
+
+
+zsh terminal setup
+https://www.youtube.com/watch?v=PUWnCbr9cN8
+
+If network connectivity not happening in ubuntu for windows if vpn is connected then execute below in powershell with admin previlege
+https://github.com/microsoft/WSL/issues/5068
+    Get-NetAdapter | Where-Object {$_.InterfaceDescription -Match "Cisco AnyConnect"} | Set-NetIPInterface -InterfaceMetric 6000
+
+vi /etc/resolv.conf - change name server to 8.8.8.8
+
+
+Tmux:
+    F5 - horizontal split
+    F6 - Vertical split
+    F10- Sync pane
+    Ctrl+b + arrow key - to navigate between pane.
+    Ctrl+b + x - to close a pane
+
+
+https://learnk8s.io/production-best-practices
+
+
+Command to get worker node join command:
+    sudo kubeadm token create --print-join-command
+
+generate control plane join command
+https://www.youtube.com/watch?v=27v36t-3afQ
+ echo $(kubeadm token create --print-join-command) --control-plane --certificate-key $(kubeadm init phase upload-certs --upload-certs | grep -vw -e certificate -e Namespace)
+
+kubeadm token create --print-join-command
+    this will generate the token to join nodes to the cluster
+kubeadm init phase upload-certs --upload-certs
+    this will generate encryption key for the secrets
+
+Token:
+    token is the owner of the kubeadm secret certifictes.
+
+certificate-key
+    used to pull down the secret and decrypt the secret
+
+
+kubeadm init phase certs all --control-plane-endpoint=10.123.223.110:8443
+    generates or renews certificates
+
+kubeadm init phase upload-certs --upload-certs
+    This command is used to upload the control plane TLS certificate and key to the etcd cluster. It is designed to enhance security by storing the TLS credentials securely in etcd rather than exposing them in configuration files.
+
+
+kubelet:
+    if we want to scale the replica count of an application then, scheduler or control manager will not directly do it, it just add entry to etcd database and then kubelet which is running in worker node will read etcd and make changes accordingly
+
+
+kubernetes version should match in all control plane nodes, including minor version.
+
+Kube-proxy:
+https://medium.com/@seifeddinerajhi/kube-proxy-and-cni-the-hidden-components-of-kubernetes-networking-eb30000bf87a
+    Responsible for maintaining network connectivity between services and pods
+
+To check etcd member list:
+ETCDCTL_API=3 etcdctl member list --cacert /etc/kubernetes/pki/etcd/ca.crt --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key
+
+etcd backup
+https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/#backing-up-an-etcd-cluster
+https://k21academy.com/docker-kubernetes/etcd-backup-restore-in-k8s-step-by-step/
+https://etcd.io/docs/v3.6/op-guide/recovery/#restoring-a-cluster
+
+etcdctl installation
+curl -s https://api.github.com/repos/etcd-io/etcd/releases/latest | grep browser_download_url | grep linux-amd64 | cut -d '"' -f 4 | wget -qi -
+tar xvf etcd*.tar.g
+mv etcd-*/etcd* /usr/local/bin/
+
+rm -rf etcd-*
+
+take backup:
+ETCDCTL_API=3 etcdctl snapshot save snapshot.db --cacert /etc/kubernetes/pki/etcd/ca.crt --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key
+
+verify snapshot
+ETCDCTL_API=3 etcdctl snapshot status --write-out=table snapshot.db
+
+Always make a Backup to avoid data loss:
+tar -zcvf etcd.tar.gz /etc/kubernetes/pki/etcd
+
+ETCD Restore:
+etcdutl snapshot restore snapshot.db \
+  --name k8s-control-plane-1 \
+  --initial-cluster k8s-control-plane-2=https://10.123.223.160:2380,k8s-control-plane-3=https://10.123.223.121:2380,k8s-control-plane-1=https://10.123.223.217:2380 \
+  --initial-cluster-token etcd-cluster-1 \
+  --initial-advertise-peer-urls https://10.123.223.217:2380 \
+  --data-dir /var/lib/etcd2
+
+
+etcdutl snapshot restore snapshot.db \
+  --name k8s-control-plane-2 \
+  --initial-cluster k8s-control-plane-2=https://10.123.223.160:2380,k8s-control-plane-3=https://10.123.223.121:2380,k8s-control-plane-1=https://10.123.223.217:2380 \
+  --initial-cluster-token etcd-cluster-1 \
+  --initial-advertise-peer-urls https://10.123.223.160:2380 \
+  --data-dir /var/lib/etcd
+
+
+etcdutl snapshot restore snapshot.db \
+  --name k8s-control-plane-3 \
+  --initial-cluster k8s-control-plane-2=https://10.123.223.160:2380,k8s-control-plane-3=https://10.123.223.121:2380,k8s-control-plane-1=https://10.123.223.217:2380 \
+  --initial-cluster-token etcd-cluster-1 \
+  --initial-advertise-peer-urls https://10.123.223.121:2380 \
+  --data-dir /var/lib/etcd
+
+
+https://kuberty.io/blog/how-to-back-up-and-restore-a-kubernetes-cluster/
+
+https://vocon-it.com/2022/11/23/kubernetes-etcd-backup-and-restore-cheat-sheet/
+mv /etc/kubernetes/manifests/kube-apiserver.yaml .
+mv /etc/kubernetes/manifests/etcd.yaml .
+mv /etc/kubernetes/manifests/kube-scheduler.yaml .
+mv /etc/kubernetes/manifests/kube-controller-manager.yaml .
+rm -rf /var/lib/etcd
+ETCDCTL_API=3 etcdctl snapshot restore --data-dir /var/lib/etcd snapshot.db
+mv etcd.yaml /etc/kubernetes/manifests/
+mv kube-apiserver.yaml /etc/kubernetes/manifests/
+mv kube-scheduler.yaml /etc/kubernetes/manifests/
+mv kube-controller-manager.yaml /etc/kubernetes/manifests/
+systemctl restart kubelet
+
+Running above commands in all 3 control planes 
+    etcd restore is success but etcd cluster is not formed
+
+copying only member directory from /var/lib/etcd, stop etcd, move member to /var/lib/etcd/ and start etcd - not working
+
+https://rudimartinsen.com/2020/12/30/backup-restore-etcd/
+sudo ETCDCTL_API=3 etcdctl snapshot restore snapshot.db --name k8s-control-plane-1 --initial-cluster k8s-control-plane-1=https://10.123.223.217:2380,k8s-control-plane-2=https://10.123.223.160:2380,k8s-control-plane-3=https://10.123.223.121:2380 --initial-advertise-peer-urls https://10.123.223.217:2380 --data-dir /var/lib/etcd-restore
+
+
+To check etcd member list:
+ETCDCTL_API=3 etcdctl member list --cacert /etc/kubernetes/pki/etcd/ca.crt --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key --endpoints=https://10.123.223.217:2379,https://10.123.223.160:2379,https://10.123.223.121:2379
+
+ETCDCTL_API=3 etcdctl endpoint health --cacert /etc/kubernetes/pki/etcd/ca.crt --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key --endpoints=https://10.123.223.217:2379,https://10.123.223.160:2379,https://10.123.223.121:2379
+
+etcd cluster info:
+sudo ETCDCTL_API=3 etcdctl endpoint status --write-out=table --endpoints=https://10.123.223.217:2379,https://10.123.223.160:2379,https://10.123.223.121:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key
+
+
+get all keys:
+ETCDCTL_API=3 etcdctl --endpoints=https://10.123.223.217:2379 get / --prefix --keys-only --cacert /etc/kubernetes/pki/etcd/ca.crt --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key 
+
+ETCDCTL_API=3 etcdctl --endpoints=https://10.123.223.217:2379 get /registry/statefulsets/demo/postgres --cacert /etc/kubernetes/pki/etcd/ca.crt --cert /etc/kubernetes/pki/etcd/server.crt --key /etc/kubernetes/pki/etcd/server.key 
+
+
+set default namespace:
+kubectl config set-context --current --namespace=<new-namespace>
+
+
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mypod
+spec:
+  containers:
+  - name: main-container
+    image: myapp
+    volumeMounts:
+    - name: data-volume
+      mountPath: /data
+  initContainers:
+  - name: init-container
+    image: busybox
+    command: ["sh", "-c", "mkdir -p /data"]
+    volumeMounts:
+    - name: data-volume
+      mountPath: /data
+  volumes:
+  - name: data-volume
+    emptyDir: {}
+
+In this example:
+
+    The InitContainer (init-container) runs before the main container (main-container).
+    The InitContainer creates a directory /data using the mkdir command.
+    Both the InitContainer and the main container mount an emptyDir volume (data-volume) at the /data directory.
+    Any files or directories created by the InitContainer in the /data directory will be visible to the main container.
+
+
+copy files from host machine to initcontainer section:
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mypod
+spec:
+  containers:
+  - name: main-container
+    image: myapp
+    # Main container specification
+  initContainers:
+  - name: init-container
+    image: busybox
+    command: ["sh", "-c", "cp /host-files/* /container-files/"]
+    volumeMounts:
+    - name: host-volume
+      mountPath: /host-files
+    - name: container-volume
+      mountPath: /container-files
+  volumes:
+  - name: host-volume
+    hostPath:
+      path: /path/to/host/directory
+  - name: container-volume
+    emptyDir: {}
+
+In this example:
+
+    We define two volumes: host-volume and container-volume.
+    host-volume is a hostPath volume that maps the host directory (/path/to/host/directory) to the Pod.
+    container-volume is an emptyDir volume used to share data between the InitContainer and the main container.
+    The InitContainer (init-container) mounts both volumes (host-volume and container-volume).
+    The command in the InitContainer executes a shell command to copy files from the host directory (/host-files/*) to the container directory (/container-files/).
+
+
+PDB: Pod Distruptioni Budget
+https://medium.com/geekculture/kubernetes-pod-disruption-budgets-pdb-b74f3dade6c1
+    apiVersion: policy/v1beta1
+    kind: PodDisruptionBudget
+    metadata:
+      name: my-pdb
+      namespace: my-namespace
+    spec:
+      minAvailable: 2
+      maxUnavailable: 1
+      selector:
+        matchLabels:
+        app: my-deployment
+
+The minAvailable field is set to 2, which means that at least 2 replicas of the deployment must be available at all times.
+
+
+if PV and PVC stuck in terminating status:
+kubectl patch pvc <pvc_name> -p '{"metadata":{"finalizers":null}}'
+kubectl delete pvc <pvc_name> --grace-period=0 --force 
+
+kubectl patch pv <pv_name> -p '{"metadata":{"finalizers":null}}'
+kubectl delete pv <pv_name> --grace-period=0 --force  
+
+get secret value:
+kubectl get secrets/db-user-pass --template={{.data.password}} | base64 -d
+
+
+for https:
+ 1)created VIP and assigned dns(A record) to it, for additional domains on the same VIP CNAME will be done.
+ 2)using openssl create csr and key file with above dns
+ 3)create certificate request - 3 files will get
+ 4)combine above 3 files and generate pem file
+ 5)key file and pem file will be used for https configuration in ingress resource
+
+
+while creating service account role and rolebinding if we need cluster scoped then the namespace should be default.

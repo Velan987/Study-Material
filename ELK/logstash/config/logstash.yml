@@ -1,0 +1,6 @@
+http.host: "0.0.0.0"
+# This disables Logstash’s built-in X-Pack monitoring integration.
+# If enabled, Logstash can send its own monitoring metrics to Elasticsearch, such as pipeline stats, event rates, JVM memory, plugin performance, etc.
+xpack.monitoring.enabled: false
+# This controls whether Logstash plugins try to follow ECS, which means Elastic Common Schema.
+pipeline.ecs_compatibility: disabled

@@ -1,0 +1,26 @@
+https://github.com/cloudnative-pg/charts
+
+helm repo add cnpg https://cloudnative-pg.github.io/charts
+helm upgrade --install cnpg --namespace cnpg-system --create-namespace cnpg/cloudnative-pg
+
+
+nfs storage class provisioner:
+https://github.com/kubernetes-sigs/nfs-subdir-external-provisioner
+
+helm repo add nfs-subdir-external-provisioner https://kubernetes-sigs.github.io/nfs-subdir-external-provisioner/
+
+helm install nfs-subdir-external-provisioner nfs-subdir-external-provisioner/nfs-subdir-external-provisioner  --set nfs.server=10.123.184.172 --set nfs.path=/mnt/nfs/prod/cnpg
+	this will create storage class resource with the name nfs-client.
+
+chmod -R 777 /mnt/nfs/prod/cnpg
+
+
+helm repo add cnpg https://cloudnative-pg.github.io/charts
+helm upgrade --install database --namespace cnpg-db --create-namespace cnpg/cluster --set cluster.storage.storageClass=nfs-client
+helm uninstall database --namespace cnpg-db --wait
+	it is installing 3 pods, one is primary, others are replicas. If we delete primary pod, one of the secondary pod 
+will become primary and deleted pod will be recreated as replica. If primary pod's node goes down then one of the replica pod becomes primary but older primary pod stuck in terminating status with primary role, once the node comes online, the terminating older primary pod will be recreated as replica pod.
+
+
+kgp database-cluster-1 -o jsonpath='{.metadata.labels.role}'
+kubectl get secrets/db-user-pass --template={{.data.password}} | base64 -d

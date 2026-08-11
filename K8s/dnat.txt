@@ -1,0 +1,322 @@
+================================================================================
+ISSUE: curl to cc-automation.cisco.com fails on VMs with secondary IPs
+================================================================================
+
+AFFECTED VMs:
+  - wxc-controlplane-2 (10.123.223.33, secondary 10.123.55.117/23)
+  - wxc-controlplane-4 (10.123.223.254, secondary 10.123.54.120/23)
+
+WORKING VMs:
+  - wxc-controlplane-1 (10.123.55.118, no secondary)
+  - wxc-controlplane-3 (10.123.223.155, no secondary)
+  - wxc-controlplane-5 (10.123.223.140, no secondary)
+
+TARGET:
+  - cc-automation.cisco.com resolves to 10.123.190.183
+
+================================================================================
+ROOT CAUSE
+================================================================================
+
+Three components interact to cause this failure:
+
+1. KUBE-PROXY DNAT
+2. CALICO IPIP TUNNELING
+3. SECONDARY IP KERNEL ROUTE
+
+--------------------------------------------------------------------------------
+1. DNAT (Destination Network Address Translation)
+--------------------------------------------------------------------------------
+
+DNAT rewrites the DESTINATION IP of a packet before it is routed.
+
+In the new cluster, a Kubernetes service exists:
+
+  Service:        ingress-nginx-prod
+  Namespace:      ingress-nginx-prod
+  Type:           LoadBalancer
+  LoadBalancer IP: 10.123.190.183   <-- SAME as cc-automation.cisco.com
+  Endpoints:      192.168.127.164:443 (pod IP)
+
+kube-proxy installs iptables rules on EVERY node:
+
+  iptables -t nat rule:
+    Any packet destined for 10.123.190.183:443
+    → Rewrite destination to 192.168.127.164:443 (pod IP)
+
+So when curl runs:
+
+  Before DNAT:  src=10.123.223.33   dst=10.123.190.183:443
+  After DNAT:   src=10.123.223.33   dst=192.168.127.164:443  (pod IP)
+
+The packet NEVER leaves the cluster to reach the real server.
+kube-proxy intercepts it and sends it to the ingress-nginx pod instead.
+
+This is why tcpdump on eth0 showed NO packets to 10.123.190.183.
+The destination was rewritten before the packet reached the network.
+
+--------------------------------------------------------------------------------
+2. CALICO IPIP (IP-in-IP Tunneling)
+--------------------------------------------------------------------------------
+
+Pods get IPs from 192.168.0.0/16 (e.g., 192.168.127.164).
+These IPs DO NOT exist on the physical network.
+OpenStack routers have no knowledge of these IPs.
+
+Calico solves this by wrapping pod packets inside real IP packets:
+
+  ┌─────────────────────────────────────────────────┐
+  │ Outer IP Header (physical network)              │
+  │   src: 10.123.223.33   (plane-2 node IP)        │
+  │   dst: 10.123.55.169   (remote node IP)         │
+  │   protocol: 4 (IPIP)                            │
+  │ ┌─────────────────────────────────────────────┐ │
+  │ │ Inner IP Header (pod network)               │ │
+  │ │   src: 10.123.223.33                        │ │
+  │ │   dst: 192.168.127.164 (pod IP)             │ │
+  │ │   TCP SYN to port 443                       │ │
+  │ └─────────────────────────────────────────────┘ │
+  └─────────────────────────────────────────────────┘
+
+The physical network only sees the OUTER header:
+  A normal packet from 10.123.223.33 → 10.123.55.169
+
+The remote node (10.123.55.169):
+  1. Receives the packet
+  2. Strips the outer IP header
+  3. Delivers the inner packet to pod 192.168.127.164
+
+The tunl0 interface on each node handles encapsulation/decapsulation:
+
+  Pod traffic → tunl0 (encapsulate) → eth0 → physical network
+  → eth0 → tunl0 (decapsulate) → Pod
+
+Calico route on plane-2:
+  192.168.127.128/26 via 10.123.55.169 dev tunl0 proto bird onlink
+
+This means: "Pod 192.168.127.164 is on node 10.123.55.169,
+send IPIP encapsulated packet to that node"
+
+--------------------------------------------------------------------------------
+3. SECONDARY IP KERNEL ROUTE (THE ACTUAL BUG)
+--------------------------------------------------------------------------------
+
+When keepalived/pacemaker assigns a VIP with a /23 subnet mask:
+
+  ip addr add 10.123.55.117/23 dev eth0
+
+The kernel AUTOMATICALLY creates this route:
+
+  10.123.54.0/23 dev eth0 proto kernel scope link src 10.123.55.117
+
+This tells the kernel:
+  "I can reach ALL hosts in 10.123.54.0 - 10.123.55.255
+   DIRECTLY on eth0 WITHOUT a gateway"
+
+But plane-2 is physically on 10.123.223.0/24 network.
+It CANNOT directly reach 10.123.55.169 on eth0.
+The secondary IP is just an alias for keepalived — not a real
+Layer 2 presence on the 10.123.54.0/23 subnet.
+
+================================================================================
+FULL PACKET FLOW — HOW ALL THREE INTERACT
+================================================================================
+
+Step 1: curl https://cc-automation.cisco.com
+            │
+            ▼
+Step 2: DNS resolves to 10.123.190.183
+            │
+            ▼
+Step 3: kube-proxy DNAT matches LoadBalancer IP
+        Rewrites destination: 10.123.190.183 → 192.168.127.164 (pod IP)
+            │
+            ▼
+Step 4: Calico route lookup for pod 192.168.127.164
+        Route: 192.168.127.128/26 via 10.123.55.169 dev tunl0
+        Pod is on node 10.123.55.169
+            │
+            ▼
+Step 5: IPIP encapsulation — outer destination = 10.123.55.169
+            │
+            ▼
+Step 6: Kernel route lookup for outer destination 10.123.55.169
+            │
+       ┌────┴──────────────────────────────────────┐
+       │                                           │
+  Plane-3 (WORKS)                           Plane-2 (BROKEN)
+  No secondary IP                           Secondary IP 10.123.55.117/23
+       │                                           │
+  No 10.123.54.0/23 route                  Route: 10.123.54.0/23 dev eth0
+       │                                    (auto-created by /23 mask)
+       │                                           │
+  Matches: default via 10.123.223.1        Matches: 10.123.54.0/23 dev eth0
+  (default gateway)                         (DIRECT — no gateway)
+       │                                           │
+  Packet sent to gateway                   Kernel thinks 10.123.55.169
+  10.123.223.1                              is on local LAN
+       │                                           │
+  Gateway routes correctly                 Sends ARP: "who has 10.123.55.169?"
+  to 10.123.55.169                          on eth0
+       │                                           │
+  IPIP tunnel established ✅               ARP never gets a reply
+       │                                    (10.123.55.169 is NOT on this LAN)
+       │                                           │
+  Pod responds ✅                           Packet DROPPED ❌
+       │                                           │
+  curl succeeds ✅                          curl timeout ❌
+
+================================================================================
+AFFECTED CALICO PEER NODES
+================================================================================
+
+Any node with IP in 10.123.54.0/23 range is unreachable from plane-2/4:
+
+  Node IP           Pod CIDR               Broken from plane-2?
+  ─────────────────────────────────────────────────────────────
+  10.123.55.169     192.168.127.128/26     ❌ YES (ingress-nginx pod here)
+  10.123.55.187     192.168.51.64/26       ❌ YES
+  10.123.55.118     192.168.137.128/26     ❌ YES
+  10.123.55.181     192.168.186.64/26      ❌ YES
+  10.123.54.24      192.168.97.0/26        ❌ YES
+  10.123.54.70      192.168.246.128/26     ❌ YES
+  10.123.54.230     192.168.254.128/26     ❌ YES
+  10.123.223.155    192.168.169.0/26       ✅ NO (different subnet)
+  10.123.223.140    192.168.66.128/26      ✅ NO (different subnet)
+  10.123.223.124    192.168.96.64/26       ✅ NO (different subnet)
+
+================================================================================
+FIX
+================================================================================
+
+Root cause: keepalived VIP uses /23 subnet mask creating broad kernel route
+Fix: Use /32 subnet mask so kernel only creates a host route
+
+BEFORE (broken):
+  VIP: 10.123.55.117/23
+  Kernel route: 10.123.54.0/23 dev eth0 src 10.123.55.117
+  → Kernel thinks it can reach 512 hosts directly on LAN (WRONG)
+
+AFTER (fixed):
+  VIP: 10.123.55.117/32
+  Kernel route: 10.123.55.117/32 dev eth0 src 10.123.55.117
+  → Kernel only knows about the VIP itself (CORRECT)
+
+--------------------------------------------------------------------------------
+Fix 1: Keepalived configuration — change VIP subnet to /32
+--------------------------------------------------------------------------------
+
+File: /etc/keepalived/keepalived.conf
+
+BEFORE:
+  virtual_ipaddress {
+    {{ vip }}/{{ subnet }} dev eth0       ← e.g., 10.123.55.117/23
+  }
+
+AFTER:
+  virtual_ipaddress {
+    {{ vip }}/32 dev eth0                 ← 10.123.55.117/32
+  }
+
+In the Ansible playbook (k8s_cluster_management.yaml), change:
+
+  virtual_ipaddress {
+    {{ vip }}/32 dev eth0
+  }
+
+Then restart keepalived:
+  systemctl restart keepalived
+
+--------------------------------------------------------------------------------
+Fix 2: Pacemaker IPaddr2 resource — use cidr_netmask=32
+--------------------------------------------------------------------------------
+
+Check current config:
+  crm configure show
+
+Change IPaddr2 resource:
+
+BEFORE:
+  primitive p-ip-nfs ocf:heartbeat:IPaddr2 \
+      params ip="10.123.55.117" cidr_netmask="23"
+
+AFTER:
+  primitive p-ip-nfs ocf:heartbeat:IPaddr2 \
+      params ip="10.123.55.117" cidr_netmask="32"
+
+--------------------------------------------------------------------------------
+Fix 3: Immediate fix on currently running VMs
+--------------------------------------------------------------------------------
+
+On plane-2:
+  ip route del 10.123.54.0/23 dev eth0 src 10.123.55.117
+  ip route add 10.123.55.117/32 dev eth0 src 10.123.55.117
+  ip route add 10.123.54.0/23 via 10.123.223.1 dev eth0
+
+On plane-4:
+  ip route del 10.123.54.0/23 dev eth0 src 10.123.54.120
+  ip route add 10.123.54.120/32 dev eth0 src 10.123.54.120
+  ip route add 10.123.54.0/23 via 10.123.223.1 dev eth0
+
+Verify:
+  ip route show | grep 10.123
+  curl -v --connect-timeout 5 https://cc-automation.cisco.com
+
+--------------------------------------------------------------------------------
+Fix 4: Route fix script for dynamic VIP failover
+--------------------------------------------------------------------------------
+
+Since VIPs float between nodes via keepalived/pacemaker, add a notify
+script that fixes routes whenever a VIP is assigned.
+
+File: /etc/keepalived/fix_routes.sh
+
+  #!/bin/bash
+  PRIMARY_GW=$(ip route show default | awk '{print $3}' | head -1)
+  PRIMARY_DEV=$(ip route show default | awk '{print $5}' | head -1)
+  PRIMARY_NET=$(ip -4 addr show ${PRIMARY_DEV} | grep 'inet ' | head -1 | awk '{print $2}')
+
+  for addr_info in $(ip -4 addr show ${PRIMARY_DEV} | grep 'inet ' | awk '{print $2}'); do
+    ip_addr=$(echo ${addr_info} | cut -d'/' -f1)
+    mask=$(echo ${addr_info} | cut -d'/' -f2)
+
+    if [ "${addr_info}" = "${PRIMARY_NET}" ] || [ "${mask}" = "32" ]; then
+      continue
+    fi
+
+    subnet_route=$(ip route show proto kernel | grep "src ${ip_addr}" | awk '{print $1}')
+
+    if [ -n "${subnet_route}" ]; then
+      ip route del ${subnet_route} dev ${PRIMARY_DEV} src ${ip_addr} 2>/dev/null
+      ip route add ${ip_addr}/32 dev ${PRIMARY_DEV} src ${ip_addr} 2>/dev/null
+      ip route add ${subnet_route} via ${PRIMARY_GW} dev ${PRIMARY_DEV} 2>/dev/null
+    fi
+  done
+
+Add to keepalived.conf:
+  vrrp_instance VRRP1 {
+    ...
+    notify /etc/keepalived/fix_routes.sh
+    ...
+  }
+
+Deploy to all control plane nodes:
+  for node in wxc-controlplane-{1..5}; do
+    scp /etc/keepalived/fix_routes.sh ${node}:/etc/keepalived/fix_routes.sh
+    ssh ${node} "chmod +x /etc/keepalived/fix_routes.sh"
+  done
+
+================================================================================
+SUMMARY
+================================================================================
+
+Component         Current              Problem                    Fix
+─────────────────────────────────────────────────────────────────────────────
+Keepalived VIP    {{ vip }}/{{ subnet}} /23 creates broad route   Change to /32
+Pacemaker IP      cidr_netmask="23"    Same problem               Change to "32"
+Route cleanup     None                 No recovery after VIP      Add fix_routes.sh
+Calico IPIP       Tunnel src wrong IP  Return traffic lost        Fixed by above
+
+The MOST IMPORTANT change is using /32 for all floating IPs.
+This prevents the kernel from creating broad subnet routes entirely.
+================================================================================

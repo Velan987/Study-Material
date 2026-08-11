@@ -1,0 +1,127 @@
+wxc-autoinfra-controlplane-1
+wxc-autoinfra-worker-1
+
+UBUNTU-22-SM-2024-02-V1
+
+Type 	no.of nodes 	flavor ~
+Control plane 	2 	8vCPUx32GBx440SSD
+Control Plane  	3 	8vCPUx16GB
+Worker  	5 	8vCPUx32GB
+
+wxc-autoinfra-controlplane-1	-	10.123.221.201
+wxc-autoinfra-controlplane-2	-	10.123.190.252
+wxc-autoinfra-controlplane-3	-	10.123.190.192
+wxc-autoinfra-controlplane-4	-	10.123.190.198
+wxc-autoinfra-controlplane-5	-	10.123.190.232
+wxc-autoinfra-worker-1 -	10.123.190.253
+wxc-autoinfra-worker-2 -	10.123.190.147
+wxc-autoinfra-worker-3 -	10.123.190.157
+wxc-autoinfra-worker-4 -	10.123.190.168
+wxc-autoinfra-worker-5 -	10.123.190.181
+
+wxc-autoinfra-keepalived-vip 10.123.190.133
+wxc-autoinfra-nfs-ha-vip 10.123.190.149
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_control-plane" -e "vm_name=wxc-autoinfra-controlplane-1" -e "vm_flavor=8vCPUx32GBx440SSD" -e "volume_size=50" --private-key=runOnK8s.pem
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_control-plane" -e "vm_name=wxc-autoinfra-controlplane-2" -e "vm_flavor=8vCPUx32GBx440SSD" -e "volume_size=50" --private-key=runOnK8s.pem
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_control-plane" -e "vm_name=wxc-autoinfra-controlplane-3" -e "vm_flavor=8vCPUx16GB" -e "volume_size=50" --private-key=runOnK8s.pem
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_control-plane" -e "vm_name=wxc-autoinfra-controlplane-4" -e "vm_flavor=8vCPUx16GB" -e "volume_size=50" --private-key=runOnK8s.pem
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_control-plane" -e "vm_name=wxc-autoinfra-controlplane-5" -e "vm_flavor=8vCPUx16GB" -e "volume_size=50" --private-key=runOnK8s.pem
+
+ticket
+
+ansible-playbook k8s_cluster_management.yaml --tags "initialize_cluster" -e "vm_name=wxc-autoinfra-controlplane-1" -e "vip=10.123.190.133" -e "vm_ip=10.123.221.201" -e "primary_host=wxc-autoinfra-controlplane-1" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+ansible-playbook k8s_cluster_management.yaml --tags "configure_control-plane,add_control-plane" -e "vm_name=wxc-autoinfra-controlplane-2" -e "vip=10.123.190.133" -e "vm_ip=10.123.190.252" -e "primary_host=control-plane-vip" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+ansible-playbook k8s_cluster_management.yaml --tags "configure_control-plane,add_control-plane" -e "vm_name=wxc-autoinfra-controlplane-3" -e "vip=10.123.190.133" -e "vm_ip=10.123.190.192" -e "primary_host=control-plane-vip" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+ansible-playbook k8s_cluster_management.yaml --tags "configure_control-plane,add_control-plane" -e "vm_name=wxc-autoinfra-controlplane-4" -e "vip=10.123.190.133" -e "vm_ip=10.123.190.198" -e "primary_host=control-plane-vip" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+ansible-playbook k8s_cluster_management.yaml --tags "configure_control-plane,add_control-plane" -e "vm_name=wxc-autoinfra-controlplane-5" -e "vip=10.123.190.133" -e "vm_ip=10.123.190.232" -e "primary_host=control-plane-vip" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_worker, configure_worker,add_worker" -e "vm_name=wxc-autoinfra-worker-1" -e "vip=10.123.190.133" -e "vm_flavor=8vCPUx32GB" -e "primary_host=control-plane-vip" -e "volume_size=50" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_worker, configure_worker,add_worker" -e "vm_name=wxc-autoinfra-worker-2" -e "vip=10.123.190.133" -e "vm_flavor=8vCPUx32GB" -e "primary_host=control-plane-vip" -e "volume_size=50" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_worker, configure_worker,add_worker" -e "vm_name=wxc-autoinfra-worker-3" -e "vip=10.123.190.133" -e "vm_flavor=8vCPUx32GB" -e "primary_host=control-plane-vip" -e "volume_size=50" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_worker, configure_worker,add_worker" -e "vm_name=wxc-autoinfra-worker-4" -e "vip=10.123.190.133" -e "vm_flavor=8vCPUx32GB" -e "primary_host=control-plane-vip" -e "volume_size=50" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+ansible-playbook k8s_cluster_management.yaml --tags "create_worker, configure_worker,add_worker" -e "vm_name=wxc-autoinfra-worker-5" -e "vip=10.123.190.133" -e "vm_flavor=8vCPUx32GB" -e "primary_host=control-plane-vip" -e "volume_size=50" --private-key=runOnK8s.pem -i ../kubernetes_hosts.inv
+
+
+
+ansible-playbook NFS_Automation.yaml -e "hostip1=10.123.221.201 hostip2=10.123.190.252 hostname1=wxc-autoinfra-controlplane-1 hostname2=wxc-autoinfra-controlplane-2 VIP=10.123.190.149" --private-key=~/velak/autoinfraservices-deployscripts/ansible/cluster_management/runOnK8s.pem -i NFS_hosts.inv  --skip-tag secondary --limit nfs-ha-primary
+
+
+ansible-playbook NFS_Automation.yaml -e "hostip1=10.123.221.201 hostip2=10.123.190.252 hostname1=wxc-autoinfra-controlplane-1 hostname2=wxc-autoinfra-controlplane-2 VIP=10.123.190.149" --private-key=~/velak/autoinfraservices-deployscripts/ansible/cluster_management/runOnK8s.pem -i NFS_hosts.inv  --skip-tag primary --limit nfs-ha-secondary
+
+
+
+DNS
+External IP: 3
+
+prod		-	prod-autoinfra.cisco.com-	10.123.190.183
+dev & prchecs-	dev-autoinfra.cisco.com-	10.123.190.137
+				k8s-dashboard-autoinfra.cisco.com 10.123.190.137
+				test-autoinfra.cisco.com 10.123.190.137
+monitor		-	metrics-autoinfra.cisco.com 10.123.190.209
+				teamsforwarder-autoinfra.cisco.com 10.123.190.209
+				grafana-autoinfra.cisco.com 10.123.190.209
+				prometheus-autoinfra.cisco.com 10.123.190.209
+				alertmanager-autoinfra.cisco.com 10.123.190.209
+
+while creating ticket to create dns, primary dns should be "A" record and aliases are CNAME records.
+These VIPs should be associated to all worker nodes as allowed address pairs.
+
+
+prod-ingress controller
+	prod-autoinfra.cisco.com
+	metrics-autoinfra.cisco.com
+
+staging ingress controller
+	dev-autoinfra.cisco.com
+
+
+Jobs: with new domain
+	QS with all venues
+	Broadtest   -1
+	midas		-1
+
+open stack support link : https://cisco.service-now.com/helpzone?id=sc_cat_item&sys_id=a9860b89dbd9a640cb5772fc0f96191d&u_business_service=89358493db4ac7444ad4fe8b0c961914
+
+scp -i ccauto_host.pem ccauto@autoinfra-dev-dashboard.cisco.com:/home/ccauto/db_restore/pg_restore.sql.gz .
+
+kubectl exec -i autoinfra-db-prod-cluster-1 --namespace=prod-apps -- psql -U postgres -d testreports < /root/pg_restore.sql
+
+kubectl exec -i autoinfra-db-dev-cluster-1 --namespace=dev-apps -- psql -U postgres -d testreports < /root/pg_restore.sql
+
+
+kubectl -n kube-system rollout restart deployment coredns
+kubectl -n kube-system rollout restart deployment calico-kube-controllers
+
+
+ for https:
+ 1)created VIP and assigned dns(A record) to it, for additional domains on the same VIP CNAME will be done.
+ 2)using openssl create csr and key file with above dns
+ 3)create certificate request - 3 files will get
+ 4)combine above 3 files and generate pem file
+ 5)key file and pem file will be used for https configuration in ingress resource
+
+To access the service from outside the cluster, we have 2 options NodePort and LoadBalancer service. Nodeport 
+scenario a port will be assigned to a node and we will use that port for communication. If we have hundreds of nodes 
+then we need to manage all ports. 
+https://metallb.io/configuration/_advanced_ipaddresspool_configuration/
+Loadbalancer scenario - we can use cloud provider(openstack,AWS) load balancer(octavia for openstack), it will be 
+costly. Or we can use MetalLB load balancer for bare metal kubernetes cluster. we can install MetalLB using helm 
+chart, additionally create IPAddressPool(with list of IPs we needed for different services) and L2Advertisement
+resource with IPAddressPool name.while creating ingress controller service, instead of configuring externalIPs, in 
+this case we will configure loadBalancerIp under spec section with one of the ip we have configured in the 
+IPAddressPool resource. We can deploy multiple ingress controller each with one loadBalancerIp. Host name will be 
+configured in ingress resource.
