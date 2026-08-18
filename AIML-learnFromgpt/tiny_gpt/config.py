@@ -1,0 +1,14 @@
+VOCAB_SIZE = 256
+D_MODEL = 64
+NUM_HEADS = 4
+NUM_LAYERS = 2
+MAX_SEQUENCE_LENGTH = 64
+FFN_MULTIPLIER = 4
+
+BATCH_SIZE = 16
+EPOCHS = 300
+LEARNING_RATE = 3e-4
+
+DATA_PATH = "data/training.txt"
+MODEL_PATH = "artifacts/tiny_gpt.pth"
+TOKENIZER_PATH = "artifacts/tokenizer.json"

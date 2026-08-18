@@ -1,0 +1,20 @@
+machine learning is the study of algorithms that learn patterns from data.
+neural networks learn by adjusting weights and biases to reduce a loss function.
+forward propagation calculates predictions and backpropagation calculates gradients.
+transformers use self attention to let tokens gather information from other tokens.
+query key and value vectors are used to calculate attention.
+multi head attention lets the model learn several attention patterns in parallel.
+tokenization converts text into token ids.
+embeddings convert token ids into learned numerical vectors.
+positional information tells a transformer where tokens occur in the sequence.
+a causal mask prevents a decoder from looking at future tokens.
+feed forward networks transform each token representation independently.
+residual connections preserve useful information and help gradients flow.
+layer normalization helps stabilize training.
+language models learn by predicting the next token.
+cross entropy loss measures how much probability the model gives to the correct token.
+pytorch can calculate gradients automatically using backpropagation.
+the optimizer uses gradients to update trainable parameters.
+tiny gpt is a small educational transformer model.
+machine learning is useful for classification regression recommendation and generation.
+artificial intelligence systems can combine models retrieval tools and software services.
