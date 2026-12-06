@@ -1,0 +1,68 @@
+https://www.youtube.com/watch?v=CnXdddeZ4tQ
+
+LangGraph is a Python and JavaScript framework for building stateful, multi-step AI workflows and agents.
+It represents an application as a graph:
+State + Nodes + Edges = Executable workflow
+
+for simple workflow we can use langchain, for complex workflows and autonomous decision making system we can use langgraph.
+for example langchain can be used for book a flight using a flight api. 
+langgraph can be used for "plan a vacation(ask budget -> choose flights -> book hotel -> loop if error)
+
+1.State
+State is the shared data available to graph nodes.
+Example:
+{
+    "messages": [...],
+    "user_name": "Alice",
+    "search_results": [...]
+}
+State can be represented using a TypedDict, Pydantic model, or dataclass. LangGraph’s MessagesState is a convenient predefined state containing a message history. 
+2. Nodes
+A node is a Python function that reads state, performs work, and returns a state update.
+def greet_node(state):
+    return {
+        "messages": [
+            {"role": "assistant", "content": "Hello!"}
+        ]
+    }
+A node might:
+- Call an LLM.
+- Call a database.
+- Execute a tool.
+- Validate information.
+- Ask for human approval.
+- Summarize a conversation.
+3. Edges
+Edges determine which node runs next.
+A fixed edge:
+START → llm → END
+A conditional edge:
+llm → tools   if the model requested a tool
+llm → END     if the model produced a final answer
+This allows LangGraph to represent sequences, branches, loops, and more complex workflows. 
+4. Compilation
+You define the graph first and then compile it:
+graph = builder.compile()
+Compilation validates the graph and produces an executable object.
+5. Persistence and checkpoints
+LangGraph can save the state of a graph after execution steps. This enables:
+- Conversation memory.
+- Resuming after a failure.
+- Continuing a long-running task.
+- Inspecting previous states.
+- Human approval in the middle of execution.
+A thread_id identifies a particular conversation or workflow execution. For development, InMemorySaver can be used; production systems generally use a database-backed checkpointer. 
+6. Human-in-the-loop
+LangGraph supports interrupting execution and waiting for external input.
+For example:
+from langgraph.types import interrupt
+
+def approval_node(state):
+    approved = interrupt("Approve sending this email?")
+    return {"approved": approved}
+The graph can pause, save its state, and resume later with the user’s answer. 
+7. Tools
+Tools are ordinary functions exposed to the LLM.
+The model may decide:
+I need to call multiply(23, 7)
+LangGraph’s ToolNode executes tool calls and returns the results to the model. tools_condition routes execution either to the tool node or to the final response.

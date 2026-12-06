@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.PriorityQueue;
 
 public class TopKFrequentElements {
     public int[] topKFrequent(int[] nums, int k) {
@@ -64,6 +65,24 @@ public class TopKFrequentElements {
                     return result;
                 }
             }
+        }
+
+        return result;
+    }
+    public int[] topKFrequentV1(int[] nums, int k) {
+        int[] result = new int[k];
+
+        Map<Integer, Integer>  map = new HashMap<>();
+        for(int i=0; i<nums.length; i++){
+            map.put(nums[i], map.getOrDefault(nums[i], 0)+1);
+        }
+        // sorting based on frequency in descending order
+        PriorityQueue<Integer> heap = new PriorityQueue<>( (a,b) -> map.get(b) - map.get(a) );
+        for(int num: map.keySet()){
+            heap.offer(num);
+        }
+        for(int i=0; i<k; i++){
+            result[i] = heap.poll();
         }
 
         return result;
